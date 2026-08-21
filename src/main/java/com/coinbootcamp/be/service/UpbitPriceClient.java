@@ -17,7 +17,7 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -41,9 +41,7 @@ public class UpbitPriceClient {
     @Value("${app.upbit.ws-url}")
     private String wsUrl;
 
-    @Value("${app.upbit.markets}")
-    private String marketsCsv;
-
+    private final MarketCatalog marketCatalog;
     private final PriceCache priceCache;
     private final PriceBroadcastHandler broadcastHandler;
     private final OrderService orderService;
@@ -71,7 +69,8 @@ public class UpbitPriceClient {
     }
 
     private void connect() {
-        String[] markets = marketsCsv.split(",");
+        // 구독 종목은 MarketCatalog가 기동 시 업비트에서 받아온 목록을 그대로 쓴다.
+        List<String> markets = marketCatalog.codes();
         String subscribePayload = buildSubscribePayload(markets);
 
         httpClient.newWebSocketBuilder()
@@ -80,7 +79,7 @@ public class UpbitPriceClient {
                     this.webSocket = ws;
                     this.reconnectAttempt = 0;
                     ws.sendText(subscribePayload, true);
-                    log.info("업비트 WS 연결 성공. 구독 마켓: {}", marketsCsv);
+                    log.info("업비트 WS 연결 성공. 구독 마켓 {}개", markets.size());
                 })
                 .exceptionally(ex -> {
                     log.warn("업비트 WS 연결 실패: {}", ex.getMessage());
@@ -97,7 +96,7 @@ public class UpbitPriceClient {
         reconnectExecutor.schedule(this::connect, delaySeconds, TimeUnit.SECONDS);
     }
 
-    private String buildSubscribePayload(String[] markets) {
+    private String buildSubscribePayload(List<String> markets) {
         try {
             var ticket = objectMapper.createObjectNode().put("ticket", "coin-bootcamp-" + UUID.randomUUID());
             var typeNode = objectMapper.createObjectNode().put("type", "ticker");

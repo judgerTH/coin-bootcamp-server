@@ -21,7 +21,11 @@ spring:
 app:
   upbit:
     ws-url: wss://api.upbit.com/websocket/v1
-    markets: KRW-BTC,KRW-ETH,KRW-XRP,KRW-SOL
+    # 기동 시 업비트 원화마켓 전체(280종목+)를 받아온 뒤, 24시간 거래대금 상위 N개만 구독한다.
+    # 전부 구독하면 틱 양이 그만큼 늘어 홈서버가 감당하기 어려우므로 개수로 제한한다.
+    market-count: ${UPBIT_MARKET_COUNT:30}
+    # 업비트 API 호출이 실패했을 때만 쓰는 예비 목록
+    fallback-markets: KRW-BTC,KRW-ETH,KRW-XRP,KRW-SOL
   wallet:
     initial-krw: 10000000
 
