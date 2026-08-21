@@ -17,6 +17,6 @@ public class WebSocketConfig implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(priceBroadcastHandler, "/ws/prices")
-                .setAllowedOrigins("*"); // TODO: 운영 배포 시 실제 허용 origin으로 좁히기
+                .setAllowedOriginPatterns(CorsOrigins.DEFAULT_PATTERNS);
     }
 }

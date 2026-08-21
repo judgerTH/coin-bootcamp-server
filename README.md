@@ -89,6 +89,21 @@ curl -X POST http://localhost:8080/api/orders/market \
   -d '{"market":"KRW-BTC","side":"BUY","quantity":0.001}'
 ```
 
+## 앱인토스 배포 구조 (중요)
+
+앱인토스는 **프론트엔드를 자체 호스팅**해요 — FE는 `.ait` 번들로 빌드해서 앱인토스 콘솔에 올리고
+심사를 통과하면 `*.apps.tossmini.com`(SDK 1~2.x) 또는 `*.web.tossmini.com`(SDK 3.x) 같은
+토스 도메인에서 서빙돼요. 우리가 FE용 도메인을 따로 붙일 필요가 없어요.
+
+반면 **백엔드는 우리가 직접 공인 도메인 + HTTPS로 공개**해야 해요. 토스가 호스팅하는 프론트(위 도메인)가
+브라우저에서 이 서버를 호출하는 구조라, 서버가 인터넷에 열려 있어야 하고 CORS로 그 오리진들을 허용해야 해요.
+`src/main/java/.../config/WebConfig.java`, `WebSocketConfig.java`, `CorsOrigins.java`에서
+`*.apps.tossmini.com` / `*.web.tossmini.com` / `*.private-apps.tossmini.com` / `*.private-web.tossmini.com`
+을 기본으로 허용해뒀어요. 추가로 허용할 오리진이 있으면 `.env`의 `CORS_ALLOWED_ORIGINS`에 콤마로 추가.
+
+이 서버(coin-bootcamp-be, 4003 포트)는 `coinbootcamp-api.readworld.co.kr` 도메인으로
+nginx 리버스프록시 + certbot HTTPS를 붙여서 공개해요 (readworld 서비스 종료로 비게 된 도메인 재사용).
+
 ## 배포 (운영 서버 자동배포)
 
 `main` 브랜치에 push되면 GitHub Actions(`.github/workflows/deploy.yml`)가 자동으로 홈서버에
