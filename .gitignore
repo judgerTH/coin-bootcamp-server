@@ -35,3 +35,15 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### 로컬 전용 secrets/설정 (nopojingu 프로젝트와 같은 패턴) ###
+# application.yml 본체는 전부 ${VAR:기본값} 형태라 커밋해도 안전해요.
+# 실제 비밀번호/키를 파일에 직접 적어서 쓰고 싶을 때는 아래 이름으로 만들면 자동으로 git에서 제외돼요.
+application-local.yml
+application-local.yaml
+application-local.properties
+*.local.yml
+*.local.yaml
+*.local.properties
+.env
+.env.local
