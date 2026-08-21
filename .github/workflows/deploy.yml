@@ -22,6 +22,12 @@ jobs:
           password: ${{ secrets.SERVER_PASSWORD }}
           port: ${{ secrets.SERVER_PORT }}
           script: |
+            set -e
             cd ~/coin-bootcamp/coin-bootcamp-be
-            git pull origin main
+            # git pull(merge) 대신 origin/main을 그대로 반영한다.
+            # 배포 서버는 origin을 그대로 비추기만 하면 되고, 히스토리가 재작성(force push)되면
+            # pull은 병합에 실패하는데 그 상태로 빌드가 이어져 옛 코드가 배포되는 사고가 있었다.
+            # (.env는 git이 추적하지 않으므로 reset --hard로도 유지된다)
+            git fetch origin main
+            git reset --hard origin/main
             sudo docker compose up -d --build
