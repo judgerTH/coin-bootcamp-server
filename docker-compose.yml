@@ -1,0 +1,17 @@
+services:
+  coin-bootcamp-be:
+    build: .
+    container_name: coin-bootcamp-be
+    restart: unless-stopped
+    networks:
+      - coin-bootcamp-net
+    # 127.0.0.1로만 열어서 컨테이너 포트를 외부에 직접 노출하지 않고,
+    # nginx 같은 리버스 프록시가 도메인 -> 127.0.0.1:4003으로 붙는 구조로 감 (nopojingu와 동일 패턴).
+    ports:
+      - "127.0.0.1:4003:8080"
+    env_file:
+      - .env
+
+networks:
+  coin-bootcamp-net:
+    external: true

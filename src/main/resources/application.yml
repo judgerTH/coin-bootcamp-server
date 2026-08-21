@@ -11,7 +11,7 @@ spring:
       hibernate:
         format_sql: true
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:coin_bootcamp}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:coin_bootcamp}
     username: ${DB_USERNAME:coin_bootcamp_app}
     password: ${DB_PASSWORD:changeme}
     hikari:
