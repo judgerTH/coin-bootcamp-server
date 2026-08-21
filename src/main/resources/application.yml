@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: coin-bootcamp-be
+  profiles:
+    active: local
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:coin_bootcamp}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul
+    username: ${DB_USERNAME:coin_bootcamp_app}
+    password: ${DB_PASSWORD:changeme}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 2
+
+app:
+  upbit:
+    ws-url: wss://api.upbit.com/websocket/v1
+    markets: KRW-BTC,KRW-ETH,KRW-XRP,KRW-SOL
+  wallet:
+    initial-krw: 10000000
+
+server:
+  port: ${SERVER_PORT:8080}
+
+logging:
+  level:
+    com.coinbootcamp: INFO
