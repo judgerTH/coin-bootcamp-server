@@ -16,7 +16,8 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+        // REST와 같은 허용 목록을 쓴다 (CORS_ALLOWED_ORIGINS 환경변수 포함).
         registry.addHandler(priceBroadcastHandler, "/ws/prices")
-                .setAllowedOriginPatterns(CorsOrigins.DEFAULT_PATTERNS);
+                .setAllowedOriginPatterns(CorsOrigins.allPatterns());
     }
 }
