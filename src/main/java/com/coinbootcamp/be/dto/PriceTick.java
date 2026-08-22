@@ -9,6 +9,8 @@ public record PriceTick(
         BigDecimal openPrice,
         BigDecimal signedChangeRate,
         String change, // RISE | FALL | EVEN
-        long timestamp
+        long timestamp,
+        /** 24시간 누적 거래량(코인 개수, 거래대금 아님). 홈 화면 "거래량순" 정렬용. */
+        BigDecimal accTradeVolume24h
 ) {
 }
