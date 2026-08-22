@@ -7,4 +7,7 @@ import java.util.List;
 
 public interface TradeRepository extends JpaRepository<Trade, Long> {
     List<Trade> findAllByUserIdOrderByExecutedAtDesc(Long userId);
+
+    /** 관리자 리셋 전용. */
+    void deleteAllByUserId(Long userId);
 }

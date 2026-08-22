@@ -41,6 +41,9 @@ app:
     redirect-uri: ${TOSS_REDIRECT_URI:http://localhost:8080/auth/toss/callback}
     mtls-cert-path: ${TOSS_MTLS_CERT_PATH:}
     mtls-key-path: ${TOSS_MTLS_KEY_PATH:}
+  admin:
+    # /api/admin/reset(테스트 계정 초기화) 보호용 시크릿. 비어있으면 무조건 거부한다.
+    secret: ${ADMIN_SECRET:}
 
 server:
   port: ${SERVER_PORT:8080}

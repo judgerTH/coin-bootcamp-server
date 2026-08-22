@@ -1,6 +1,7 @@
 package com.coinbootcamp.be.config;
 
 import com.coinbootcamp.be.dto.ErrorResponse;
+import com.coinbootcamp.be.exception.ForbiddenException;
 import com.coinbootcamp.be.exception.UpstreamServiceException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -28,5 +29,10 @@ public class GlobalExceptionHandler {
         log.warn("업스트림 호출 실패: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new ErrorResponse("시세 조회가 잠시 지연되고 있어요. 잠시 후 다시 시도해주세요"));
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handleForbidden(ForbiddenException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
     }
 }

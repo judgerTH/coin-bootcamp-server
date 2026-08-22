@@ -14,4 +14,7 @@ public interface HoldingRepository extends JpaRepository<Holding, Holding.Holdin
     Optional<Holding> findByUserIdAndMarket(Long userId, String market);
 
     List<Holding> findAllByUserId(Long userId);
+
+    /** 관리자 리셋 전용. */
+    void deleteAllByUserId(Long userId);
 }

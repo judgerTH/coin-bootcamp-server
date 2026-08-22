@@ -49,4 +49,10 @@ public class Wallet {
         this.krwBalance = this.krwBalance.add(amount);
         this.updatedAt = LocalDateTime.now();
     }
+
+    /** 관리자 리셋 전용 - 잔고를 특정 값(보통 초기 지급액)으로 되돌린다. */
+    public void reset(BigDecimal balance) {
+        this.krwBalance = balance;
+        this.updatedAt = LocalDateTime.now();
+    }
 }
