@@ -48,7 +48,10 @@ public class HeaderUserIdentityResolver implements UserIdentityResolver {
     }
 
     private User provision(String devKey) {
-        User user = userRepository.save(new User(devKey, "테스터"));
+        // nickname은 비워둔다 - "테스터" 같은 고정 문자열을 넣으면 나중에 랭킹 화면에서
+        // 여러 dev 계정이 전부 똑같은 이름으로 보여서 누가 누군지 구분이 안 된다
+        // (RankingService.displayName()이 nickname 없을 때 "테스터#{id}"로 유저마다 다르게 채워줌).
+        User user = userRepository.save(new User(devKey, null));
         walletRepository.save(new Wallet(user, initialKrw));
         return user;
     }

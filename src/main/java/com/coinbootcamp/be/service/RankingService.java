@@ -80,10 +80,14 @@ public class RankingService {
         return new Ranked(user.getId(), displayName(user), current, pnl, pnlRate);
     }
 
+    /**
+     * "테스터"는 실제 닉네임이 아니라 예전 HeaderUserIdentityResolver가 모든 dev 계정에 똑같이
+     * 박아 넣던 고정값이라(지금은 안 그럼), 그 값 그대로면 유저마다 다르게 구분되도록 id를 붙인다.
+     */
     private String displayName(User user) {
-        return user.getNickname() != null && !user.getNickname().isBlank()
-                ? user.getNickname()
-                : "테스터#" + user.getId();
+        String nickname = user.getNickname();
+        boolean generic = nickname == null || nickname.isBlank() || nickname.equals("테스터");
+        return generic ? "테스터#" + user.getId() : nickname;
     }
 
     private BigDecimal currentAssetValue(Long userId) {
