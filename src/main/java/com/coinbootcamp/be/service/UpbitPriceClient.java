@@ -123,7 +123,7 @@ public class UpbitPriceClient {
                     new BigDecimal(node.path("signed_change_rate").asText("0")),
                     node.path("change").asText("EVEN"),
                     node.path("trade_timestamp").asLong(System.currentTimeMillis()),
-                    new BigDecimal(node.path("acc_trade_volume_24h").asText("0"))
+                    new BigDecimal(node.path("acc_trade_price_24h").asText("0"))
             );
 
             priceCache.update(tick);
