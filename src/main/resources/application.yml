@@ -33,6 +33,14 @@ app:
     candle-max-count: ${UPBIT_CANDLE_MAX_COUNT:200}
   wallet:
     initial-krw: 10000000
+  toss:
+    # 토스 로그인 연동용 값들. mTLS 인증서/Client ID 발급 전까지는 비어 있어도 되고,
+    # 지금은 TossAuthClient가 목(mock) 구현체(MockTossAuthClient)라 실제로 읽어 쓰지 않는다 -
+    # HttpTossAuthClient를 채울 때 @Value로 주입해서 쓸 자리만 미리 잡아둔 것.
+    client-id: ${TOSS_CLIENT_ID:}
+    redirect-uri: ${TOSS_REDIRECT_URI:http://localhost:8080/auth/toss/callback}
+    mtls-cert-path: ${TOSS_MTLS_CERT_PATH:}
+    mtls-key-path: ${TOSS_MTLS_KEY_PATH:}
 
 server:
   port: ${SERVER_PORT:8080}

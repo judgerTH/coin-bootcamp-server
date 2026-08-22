@@ -1,0 +1,55 @@
+package com.coinbootcamp.be.auth;
+
+import com.coinbootcamp.be.domain.User;
+import com.coinbootcamp.be.domain.Wallet;
+import com.coinbootcamp.be.repository.UserRepository;
+import com.coinbootcamp.be.repository.WalletRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+
+/**
+ * TODO: 토스 로그인 연동 후에는 세션/쿠키 기반 구현체로 교체(또는 병행)하고 이 구현체는 제거한다.
+ * 지금은 X-User-Id 헤더로 유저를 식별하는 임시 방식인데, 헤더 값을 users.id로 바로 쓸 수는 없다 -
+ * users.id는 DB가 자동 채번(BIGSERIAL)하는 값이라 클라이언트가 임의의 숫자를 지정할 수 없기 때문.
+ * 그래서 헤더 값을 dev 전용 toss_user_key("dev-{헤더값}")로 취급해서 findOrCreate하고, 실제로
+ * 생성된 users.id를 돌려준다. 처음 보는 헤더 값이면 이 자리에서 유저+지갑을 같이 만든다 -
+ * 지갑이 아예 없어서 포트폴리오 조회가 400으로 실패하던 버그가 바로 이 부분이 원인이었다.
+ */
+@Component
+@RequiredArgsConstructor
+public class HeaderUserIdentityResolver implements UserIdentityResolver {
+
+    private static final String HEADER_NAME = "X-User-Id";
+    private static final String DEV_KEY_PREFIX = "dev-";
+
+    private final UserRepository userRepository;
+    private final WalletRepository walletRepository;
+
+    @Value("${app.wallet.initial-krw}")
+    private BigDecimal initialKrw;
+
+    @Override
+    @Transactional
+    public AuthenticatedUser resolve(HttpServletRequest request) {
+        String raw = request.getHeader(HEADER_NAME);
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalStateException(HEADER_NAME + " 헤더가 필요해요");
+        }
+
+        String devKey = DEV_KEY_PREFIX + raw;
+        User user = userRepository.findByTossUserKey(devKey)
+                .orElseGet(() -> provision(devKey));
+        return new AuthenticatedUser(user.getId());
+    }
+
+    private User provision(String devKey) {
+        User user = userRepository.save(new User(devKey, "테스터"));
+        walletRepository.save(new Wallet(user, initialKrw));
+        return user;
+    }
+}
