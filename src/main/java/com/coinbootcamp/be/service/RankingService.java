@@ -87,7 +87,10 @@ public class RankingService {
     }
 
     private BigDecimal currentAssetValue(Long userId) {
-        BigDecimal krw = walletRepository.findByUserId(userId).map(Wallet::getKrwBalance).orElse(BigDecimal.ZERO);
+        // walletRepository.findByUserId()는 체결 처리 전용 PESSIMISTIC_WRITE 락이 걸려 있어서
+        // (OrderService처럼 감싸는 @Transactional 없이는 쓰면 안 됨) 여긴 락 없는 findById로 읽는다 -
+        // 랭킹은 그냥 읽기라 잠글 이유가 없다. Wallet의 @Id가 userId라 findById(userId)로 충분하다.
+        BigDecimal krw = walletRepository.findById(userId).map(Wallet::getKrwBalance).orElse(BigDecimal.ZERO);
         BigDecimal coinValue = holdingRepository.findAllByUserId(userId).stream()
                 .map(this::holdingValue)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
