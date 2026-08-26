@@ -45,7 +45,11 @@ public class HttpTossAuthClient implements TossAuthClient {
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
-    private final ObjectMapper objectMapper;
+    // 이 프로젝트엔 스프링이 자동 등록해주는 ObjectMapper 빈이 없어서(스타터 구성상 Jackson
+    // 자동설정이 안 붙음 - 기동 시 "No qualifying bean of type ObjectMapper" 에러로 확인됨),
+    // 빈 주입 대신 이 클래스 전용으로 직접 만들어 쓴다. 이 클래스가 다루는 JSON은 단순 필드
+    // 몇 개뿐이라 특별한 모듈(JSR310 등) 없이도 충분하다.
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     /** 콘솔 > 토스 로그인 > 등록하기 화면에서 이메일로 발급받는 값. .env의 TOSS_LOGIN_DECRYPTION_KEY. */
     @Value("${app.toss.decryption-key}")
@@ -54,10 +58,6 @@ public class HttpTossAuthClient implements TossAuthClient {
     /** 콘솔에 등록된 AAD 값 - 등록 화면에 비어 있었다면 빈 문자열 그대로 둔다. */
     @Value("${app.toss.aad:}")
     private String aad;
-
-    public HttpTossAuthClient(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     public TossTokenResponse exchangeToken(String authorizationCode, TossLoginReferrer referrer) {
