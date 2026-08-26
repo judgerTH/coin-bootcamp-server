@@ -8,6 +8,7 @@ import com.coinbootcamp.be.dto.LimitOrderRequest;
 import com.coinbootcamp.be.dto.MarketOrderRequest;
 import com.coinbootcamp.be.dto.PendingOrderDto;
 import com.coinbootcamp.be.dto.TradeDto;
+import com.coinbootcamp.be.exception.ForbiddenException;
 import com.coinbootcamp.be.repository.PendingOrderRepository;
 import com.coinbootcamp.be.service.OrderService;
 import com.coinbootcamp.be.service.PriceCache;
@@ -53,9 +54,15 @@ public class OrderController {
     }
 
     @DeleteMapping("/limit/{id}")
-    public ResponseEntity<Void> cancelLimitOrder(@PathVariable Long id) {
+    public ResponseEntity<Void> cancelLimitOrder(@CurrentUser AuthenticatedUser user, @PathVariable Long id) {
         PendingOrder order = pendingOrderRepository.findById(id)
                 .orElseThrow(() -> new IllegalStateException("주문을 찾을 수 없어요"));
+        // (2026-08-26 수정) 예전엔 로그인 여부/소유자 확인이 아예 없어서 주문 id만 알면
+        // 아무나(다른 유저 것도) 취소할 수 있었다 - @CurrentUser를 추가해서 로그인도
+        // 요구하고, 내 주문이 맞는지도 확인한다.
+        if (!order.getUserId().equals(user.id())) {
+            throw new ForbiddenException("본인 주문만 취소할 수 있어요");
+        }
         order.cancel();
         pendingOrderRepository.save(order);
         return ResponseEntity.noContent().build();

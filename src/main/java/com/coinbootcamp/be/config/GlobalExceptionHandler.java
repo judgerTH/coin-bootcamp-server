@@ -2,6 +2,7 @@ package com.coinbootcamp.be.config;
 
 import com.coinbootcamp.be.dto.ErrorResponse;
 import com.coinbootcamp.be.exception.ForbiddenException;
+import com.coinbootcamp.be.exception.UnauthorizedException;
 import com.coinbootcamp.be.exception.UpstreamServiceException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -45,5 +46,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ErrorResponse> handleForbidden(ForbiddenException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
+    }
+
+    /** 로그인이 필요한데 안 돼 있는 경우 (HeaderUserIdentityResolver 참고) - 계정을 자동으로 만들지 않고 401을 준다. */
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ErrorResponse> handleUnauthorized(UnauthorizedException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse(e.getMessage()));
     }
 }
