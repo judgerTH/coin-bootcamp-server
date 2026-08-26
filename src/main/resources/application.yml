@@ -34,9 +34,15 @@ app:
   wallet:
     initial-krw: 10000000
   toss:
-    # 토스 로그인 연동용 값들. mTLS 인증서/Client ID 발급 전까지는 비어 있어도 되고,
-    # 지금은 TossAuthClient가 목(mock) 구현체(MockTossAuthClient)라 실제로 읽어 쓰지 않는다 -
-    # HttpTossAuthClient를 채울 때 @Value로 주입해서 쓸 자리만 미리 잡아둔 것.
+    # 2026-08-26 실연동 - 앱인토스 미니앱 토스 로그인은 mTLS/Client ID가 필요 없고
+    # (공식 문서 확인 완료), 콘솔 > 토스 로그인 > 등록하기 화면에서 이메일로 받는
+    # "복호화 키"만 있으면 된다. HttpTossAuthClient가 사용자정보(name)를 AES-256-GCM으로
+    # 복호화할 때 씀. 실제 값은 서버 .env에 직접 넣을 것 - 이 저장소에는 절대 커밋하지 않는다.
+    decryption-key: ${TOSS_LOGIN_DECRYPTION_KEY:}
+    # 콘솔 등록 화면의 AAD(Additional Authenticated Data) 값. 비어 있었다면 빈 문자열로 둔다.
+    aad: ${TOSS_LOGIN_AAD:}
+    # 아래 3개는 예전에 "자체 웹/앱 연동(토스인증)" 방식을 가정하고 잡아둔 자리인데, 앱인토스
+    # 미니앱 로그인에는 쓰이지 않는 것으로 확인됨 - 나중에 다른 용도로 필요해지지 않는 한 미사용.
     client-id: ${TOSS_CLIENT_ID:}
     redirect-uri: ${TOSS_REDIRECT_URI:http://localhost:8080/auth/toss/callback}
     mtls-cert-path: ${TOSS_MTLS_CERT_PATH:}

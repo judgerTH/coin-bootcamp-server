@@ -1,26 +1,142 @@
 package com.coinbootcamp.be.auth.toss;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Map;
+
 /**
- * 실제 토스 서버(mTLS)를 호출하는 구현체 자리. mTLS 인증서/Client ID가 아직 발급 전이라
- * 일부러 @Component를 붙이지 않았다 - 이 상태로는 스프링이 빈으로 등록하지 않으므로
- * {@link MockTossAuthClient}만 활성 구현체로 남는다.
+ * 실제 토스 서버를 호출하는 구현체 (2026-08-26 실연동, 사업자등록 완료 + 콘솔에서 복호화 키
+ * 발급받은 뒤 작성). mTLS 인증서나 별도 Client ID는 필요 없다 - 앱인토스 미니앱의 토스 로그인은
+ * appLogin() SDK로 받은 authorizationCode를 아래 두 API에 그대로 넘기는 방식이고, 콘솔이
+ * 발급하는 건 사용자정보 복호화용 키뿐이다 (공식 문서
+ * developers-apps-in-toss.toss.im/documentation/common/authentication/toss-login 확인).
  *
- * 인증서 발급되면 할 일:
- *  1) 클라이언트 인증서(.p12 등)를 KeyStore로 로드해서 mTLS SSLContext 구성
- *     (경로는 application.yml의 app.toss.mtls-cert-path / mtls-key-path로 주입할 예정 - 지금은 빈 값)
- *  2) 그 SSLContext를 붙인 HttpClient로 토스 토큰 교환 / 사용자정보 조회 엔드포인트 호출
- *     - 정확한 엔드포인트 경로/요청·응답 스키마는 아직 모른다. 인증서와 같이 오는 API 문서를 봐야 한다.
- *  3) 이 클래스에 @Component를 붙이고 MockTossAuthClient의 @Component를 떼거나 삭제한다.
+ * - 토큰 교환: POST https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/user/oauth2/generate-token
+ * - 사용자정보 조회: GET  https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/user/oauth2/login-me
+ *   (Authorization: Bearer {accessToken})
+ *
+ * 사용자정보 응답의 name/phone/... 필드는 AES-256-GCM으로 암호화되어 온다. 암호문을 base64
+ * 디코딩한 결과의 맨 앞 12바이트가 IV, 나머지가 실제 암호문+태그(16바이트)다. 복호화 키(base64)와
+ * AAD(콘솔 등록값, 없으면 빈 문자열)로 복호화한다.
  */
+@Slf4j
+@Component
 public class HttpTossAuthClient implements TossAuthClient {
+
+    private static final String BASE_URL = "https://apps-in-toss-api.toss.im";
+    private static final int GCM_IV_LENGTH = 12;
+    private static final int GCM_TAG_BITS = 128;
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+    private final ObjectMapper objectMapper;
+
+    /** 콘솔 > 토스 로그인 > 등록하기 화면에서 이메일로 발급받는 값. .env의 TOSS_LOGIN_DECRYPTION_KEY. */
+    @Value("${app.toss.decryption-key}")
+    private String decryptionKey;
+
+    /** 콘솔에 등록된 AAD 값 - 등록 화면에 비어 있었다면 빈 문자열 그대로 둔다. */
+    @Value("${app.toss.aad:}")
+    private String aad;
+
+    public HttpTossAuthClient(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
     @Override
     public TossTokenResponse exchangeToken(String authorizationCode, TossLoginReferrer referrer) {
-        throw new UnsupportedOperationException("토스 mTLS 인증서 발급 후 구현 예정");
+        try {
+            String body = objectMapper.writeValueAsString(Map.of(
+                    "authorizationCode", authorizationCode,
+                    "referrer", referrer.name()
+            ));
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL + "/api-partner/v1/apps-in-toss/user/oauth2/generate-token"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            JsonNode json = send(request);
+            return new TossTokenResponse(
+                    json.path("accessToken").asText(),
+                    json.path("refreshToken").asText(),
+                    parseLongSafely(json.path("expiresIn").asText("0"))
+            );
+        } catch (IOException e) {
+            throw new IllegalStateException("토스 토큰 교환 요청을 만드는 데 실패했어요", e);
+        }
     }
 
     @Override
     public TossUserInfo fetchUserInfo(String accessToken) {
-        throw new UnsupportedOperationException("토스 mTLS 인증서 발급 후 구현 예정");
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + "/api-partner/v1/apps-in-toss/user/oauth2/login-me"))
+                .header("Authorization", "Bearer " + accessToken)
+                .GET()
+                .build();
+        JsonNode json = send(request);
+        String userKey = json.path("userKey").asText();
+        String encryptedName = json.hasNonNull("name") ? json.path("name").asText() : null;
+        String name = (encryptedName != null && !encryptedName.isBlank()) ? decrypt(encryptedName) : null;
+        return new TossUserInfo(userKey, name);
+    }
+
+    private JsonNode send(HttpRequest request) {
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 400) {
+                log.warn("토스 API 호출 실패 - status={}, body={}", response.statusCode(), response.body());
+                throw new IllegalStateException("토스 API 호출이 실패했어요 (HTTP " + response.statusCode() + ")");
+            }
+            return objectMapper.readTree(response.body());
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new IllegalStateException("토스 API 호출 중 오류가 발생했어요", e);
+        }
+    }
+
+    private long parseLongSafely(String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    private String decrypt(String base64Encrypted) {
+        try {
+            byte[] decoded = Base64.getDecoder().decode(base64Encrypted);
+            byte[] iv = new byte[GCM_IV_LENGTH];
+            System.arraycopy(decoded, 0, iv, 0, GCM_IV_LENGTH);
+
+            SecretKeySpec key = new SecretKeySpec(Base64.getDecoder().decode(decryptionKey), "AES");
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            if (aad != null && !aad.isEmpty()) {
+                cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
+            }
+            byte[] plain = cipher.doFinal(decoded, GCM_IV_LENGTH, decoded.length - GCM_IV_LENGTH);
+            return new String(plain, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.warn("토스 사용자 정보 복호화 실패 - 이름 없이 진행해요", e);
+            return null;
+        }
     }
 }

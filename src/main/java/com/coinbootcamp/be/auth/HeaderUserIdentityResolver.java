@@ -41,6 +41,16 @@ public class HeaderUserIdentityResolver implements UserIdentityResolver {
             throw new IllegalStateException(HEADER_NAME + " 헤더가 필요해요");
         }
 
+        // 토스 로그인을 마친 유저는 TossAuthController가 돌려준 실제 users.id를 그대로
+        // X-User-Id로 보낸다 (lib/toss.ts의 setUserId 참고) - 그 id로 유저가 존재하면 그걸 쓴다.
+        // 숫자인데 존재하지 않으면(아직 dev 단계) 아래 dev 임시 식별 흐름으로 넘어간다.
+        if (raw.chars().allMatch(Character::isDigit)) {
+            var byId = userRepository.findById(Long.valueOf(raw));
+            if (byId.isPresent()) {
+                return new AuthenticatedUser(byId.get().getId());
+            }
+        }
+
         String devKey = DEV_KEY_PREFIX + raw;
         User user = userRepository.findByTossUserKey(devKey)
                 .orElseGet(() -> provision(devKey));
