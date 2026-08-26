@@ -4,6 +4,7 @@ import com.coinbootcamp.be.domain.User;
 import com.coinbootcamp.be.domain.Wallet;
 import com.coinbootcamp.be.repository.UserRepository;
 import com.coinbootcamp.be.repository.WalletRepository;
+import com.coinbootcamp.be.service.NicknameGenerator;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,10 +59,10 @@ public class HeaderUserIdentityResolver implements UserIdentityResolver {
     }
 
     private User provision(String devKey) {
-        // nickname은 비워둔다 - "테스터" 같은 고정 문자열을 넣으면 나중에 랭킹 화면에서
-        // 여러 dev 계정이 전부 똑같은 이름으로 보여서 누가 누군지 구분이 안 된다
-        // (RankingService.displayName()이 nickname 없을 때 "테스터#{id}"로 유저마다 다르게 채워줌).
-        User user = userRepository.save(new User(devKey, null));
+        // (정정 2026-08-26) 예전엔 nickname을 비워두고 RankingService.displayName()이
+        // "테스터#{id}"로 채워줬는데, 그러면 화면에 DB 기본키(users.id)가 그대로 노출된다.
+        // 대신 여기서 바로 무작위 닉네임을 지어준다 - 사용자는 나중에 마이페이지에서 바꿀 수 있다.
+        User user = userRepository.save(new User(devKey, NicknameGenerator.generate()));
         walletRepository.save(new Wallet(user, initialKrw));
         return user;
     }

@@ -30,4 +30,9 @@ public class User {
         this.tossUserKey = tossUserKey;
         this.nickname = nickname;
     }
+
+    /** 마이페이지에서 사용자가 직접 닉네임을 바꿀 때 씀 (UserController 참고). */
+    public void changeNickname(String nickname) {
+        this.nickname = nickname;
+    }
 }

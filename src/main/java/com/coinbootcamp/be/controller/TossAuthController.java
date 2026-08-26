@@ -8,6 +8,7 @@ import com.coinbootcamp.be.domain.Wallet;
 import com.coinbootcamp.be.dto.TossCallbackRequest;
 import com.coinbootcamp.be.repository.UserRepository;
 import com.coinbootcamp.be.repository.WalletRepository;
+import com.coinbootcamp.be.service.NicknameGenerator;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,7 +56,7 @@ public class TossAuthController {
 
         String tossUserKey = TOSS_KEY_PREFIX + userInfo.userKey();
         User user = userRepository.findByTossUserKey(tossUserKey)
-                .orElseGet(() -> provision(tossUserKey, userInfo.nickname()));
+                .orElseGet(() -> provision(tossUserKey));
 
         log.info("토스 로그인 완료 - userId={}, tossUserKey={}", user.getId(), tossUserKey);
         return ResponseEntity.ok(Map.of(
@@ -64,8 +65,12 @@ public class TossAuthController {
         ));
     }
 
-    private User provision(String tossUserKey, String nickname) {
-        User user = userRepository.save(new User(tossUserKey, nickname));
+    // (정정 2026-08-26) userInfo.nickname()은 사실 토스 사용자정보의 실명(name)을 AES로
+    // 복호화한 값이다 - 이걸 그대로 users.nickname에 저장하면 공개 랭킹 화면에 실명이 그대로
+    // 노출된다. 그래서 실명은 여기서 아예 쓰지 않고 무작위 닉네임을 지어준다 - 사용자는
+    // 나중에 마이페이지에서 원하는 닉네임으로 바꿀 수 있다.
+    private User provision(String tossUserKey) {
+        User user = userRepository.save(new User(tossUserKey, NicknameGenerator.generate()));
         walletRepository.save(new Wallet(user, initialKrw));
         return user;
     }
