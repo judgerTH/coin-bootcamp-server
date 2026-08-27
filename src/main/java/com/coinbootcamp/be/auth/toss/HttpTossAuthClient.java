@@ -222,9 +222,14 @@ public class HttpTossAuthClient implements TossAuthClient {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
-            JsonNode json = send(request);
+            JsonNode json = unwrap(send(request));
+            String accessToken = json.path("accessToken").asText();
+            if (accessToken.isBlank()) {
+                throw new IllegalStateException(
+                        "토스 토큰 교환 응답에 accessToken이 없어요 - 응답 형식이 바뀌었을 수 있어요");
+            }
             return new TossTokenResponse(
-                    json.path("accessToken").asText(),
+                    accessToken,
                     json.path("refreshToken").asText(),
                     parseLongSafely(json.path("expiresIn").asText("0"))
             );
@@ -240,11 +245,30 @@ public class HttpTossAuthClient implements TossAuthClient {
                 .header("Authorization", "Bearer " + accessToken)
                 .GET()
                 .build();
-        JsonNode json = send(request);
+        JsonNode json = unwrap(send(request));
         String userKey = json.path("userKey").asText();
+        if (userKey.isBlank()) {
+            // (2026-08-26 수정) 예전엔 여기서 조용히 ""로 넘어가서, 서로 다른 사용자가 전부
+            // 같은 toss_user_key("toss-")로 저장되는 심각한 신원 뒤섞임 버그가 있었다.
+            // 원인은 실제 토스 응답이 {"resultType":"SUCCESS","success":{...}} 구조로 오는데
+            // 이 코드는 최상위에서 바로 필드를 읽고 있었던 것 - unwrap()으로 고쳤고, 혹시
+            // 앞으로 또 응답 형식이 바뀌면 조용히 넘어가지 않고 바로 에러를 내도록 한다.
+            throw new IllegalStateException(
+                    "토스 사용자 식별에 실패했어요 - userKey가 비어 있어요 (응답 형식이 바뀌었을 수 있어요)");
+        }
         String encryptedName = json.hasNonNull("name") ? json.path("name").asText() : null;
         String name = (encryptedName != null && !encryptedName.isBlank()) ? decrypt(encryptedName) : null;
         return new TossUserInfo(userKey, name);
+    }
+
+    /**
+     * 토스 API 응답은 {@code {"resultType":"SUCCESS","success":{...실제 필드...}}} 형태로 온다
+     * (2026-08-26, 공식 문서로 확인). "success" 객체가 있으면 그 안쪽을 실제 데이터로 보고,
+     * 혹시 없는 옛날/다른 형식이면 최상위 노드를 그대로 쓴다(방어적 fallback).
+     */
+    private JsonNode unwrap(JsonNode json) {
+        JsonNode success = json.path("success");
+        return success.isMissingNode() ? json : success;
     }
 
     private JsonNode send(HttpRequest request) {
