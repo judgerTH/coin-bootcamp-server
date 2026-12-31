@@ -23,7 +23,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 기간별(일/주/월) 수익률 랭킹.
@@ -56,10 +59,28 @@ public class RankingService {
     public List<RankingEntryDto> ranking(RankingSnapshot.Period period) {
         LocalDate periodStart = periodStart(period, LocalDate.now(KST));
 
-        List<Ranked> ranked = userRepository.findAll().stream()
-                .map(u -> toRanked(u, period, periodStart))
-                .sorted(Comparator.comparing(Ranked::pnlRate).reversed())
-                .toList();
+        // 유저마다 지갑/보유코인/기준점을 따로 조회하면 유저 N명에 쿼리가 1 + 3N번 나간다(N+1).
+        // 그래서 테이블마다 한 번씩만 읽어서 메모리에서 userId로 묶는다 - 유저 수와 상관없이 조회 쿼리는 4번.
+        List<User> users = userRepository.findAll();
+        Map<Long, BigDecimal> currentValues = currentAssetValues();
+        Map<Long, BigDecimal> baselines = baselinesOf(period, periodStart);
+
+        List<RankingSnapshot> newBaselines = new ArrayList<>();
+        List<Ranked> ranked = new ArrayList<>(users.size());
+        for (User user : users) {
+            BigDecimal current = currentValues.getOrDefault(user.getId(), BigDecimal.ZERO);
+            BigDecimal baseline = baselines.get(user.getId());
+            if (baseline == null) {
+                // 기준점이 없으면(배포 첫날, 새로 생긴 유저) 지금 값을 기준점으로 즉석 생성한다.
+                newBaselines.add(new RankingSnapshot(user.getId(), period, periodStart, current));
+                baseline = current;
+            }
+            ranked.add(toRanked(user, current, baseline));
+        }
+        if (!newBaselines.isEmpty()) {
+            rankingSnapshotRepository.saveAll(newBaselines);
+        }
+        ranked.sort(Comparator.comparing(Ranked::pnlRate).reversed());
 
         List<RankingEntryDto> result = new ArrayList<>(ranked.size());
         for (int i = 0; i < ranked.size(); i++) {
@@ -72,9 +93,7 @@ public class RankingService {
     private record Ranked(Long userId, String displayName, BigDecimal totalAssets, BigDecimal pnl, BigDecimal pnlRate) {
     }
 
-    private Ranked toRanked(User user, RankingSnapshot.Period period, LocalDate periodStart) {
-        BigDecimal current = currentAssetValue(user.getId());
-        BigDecimal baseline = baselineFor(user.getId(), period, periodStart, current);
+    private Ranked toRanked(User user, BigDecimal current, BigDecimal baseline) {
         BigDecimal pnl = current.subtract(baseline);
         BigDecimal pnlRate = baseline.signum() > 0 ? pnl.divide(baseline, 6, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         return new Ranked(user.getId(), displayName(user), current, pnl, pnlRate);
@@ -90,15 +109,21 @@ public class RankingService {
         return generic ? "테스터#" + user.getId() : nickname;
     }
 
-    private BigDecimal currentAssetValue(Long userId) {
-        // walletRepository.findByUserId()는 체결 처리 전용 PESSIMISTIC_WRITE 락이 걸려 있어서
-        // (OrderService처럼 감싸는 @Transactional 없이는 쓰면 안 됨) 여긴 락 없는 findById로 읽는다 -
-        // 랭킹은 그냥 읽기라 잠글 이유가 없다. Wallet의 @Id가 userId라 findById(userId)로 충분하다.
-        BigDecimal krw = walletRepository.findById(userId).map(Wallet::getKrwBalance).orElse(BigDecimal.ZERO);
-        BigDecimal coinValue = holdingRepository.findAllByUserId(userId).stream()
-                .map(this::holdingValue)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return krw.add(coinValue);
+    /**
+     * 모든 유저의 현재 평가자산(원화 잔고 + 보유코인 x 라이브 시세)을 userId별로 계산한다.
+     * 지갑 전체 1번, 보유코인 전체 1번만 읽는다.
+     * walletRepository.findByUserId()는 체결 처리 전용 PESSIMISTIC_WRITE 락이 걸려 있어서 여기선 쓰지 않는다 -
+     * 랭킹은 그냥 읽기라 잠글 이유가 없다.
+     */
+    private Map<Long, BigDecimal> currentAssetValues() {
+        Map<Long, BigDecimal> values = new HashMap<>();
+        for (Wallet wallet : walletRepository.findAll()) {
+            values.merge(wallet.getUserId(), wallet.getKrwBalance(), BigDecimal::add);
+        }
+        for (Holding holding : holdingRepository.findAll()) {
+            values.merge(holding.getUserId(), holdingValue(holding), BigDecimal::add);
+        }
+        return values;
     }
 
     private BigDecimal holdingValue(Holding h) {
@@ -107,14 +132,13 @@ public class RankingService {
         return h.getQuantity().multiply(tick.tradePrice());
     }
 
-    /** 기준점 조회, 없으면 넘겨받은 현재값으로 즉석 생성해서 저장한다. */
-    private BigDecimal baselineFor(Long userId, RankingSnapshot.Period period, LocalDate periodStart, BigDecimal currentValueFallback) {
-        return rankingSnapshotRepository.findByUserIdAndPeriodAndPeriodStart(userId, period, periodStart)
-                .map(RankingSnapshot::getAssetValue)
-                .orElseGet(() -> {
-                    rankingSnapshotRepository.save(new RankingSnapshot(userId, period, periodStart, currentValueFallback));
-                    return currentValueFallback;
-                });
+    /** 해당 기간의 기준점을 한 번에 읽어 userId -> 기준 자산으로 돌려준다. */
+    private Map<Long, BigDecimal> baselinesOf(RankingSnapshot.Period period, LocalDate periodStart) {
+        Map<Long, BigDecimal> baselines = new HashMap<>();
+        for (RankingSnapshot s : rankingSnapshotRepository.findAllByPeriodAndPeriodStart(period, periodStart)) {
+            baselines.put(s.getUserId(), s.getAssetValue());
+        }
+        return baselines;
     }
 
     private LocalDate periodStart(RankingSnapshot.Period period, LocalDate today) {
@@ -133,20 +157,26 @@ public class RankingService {
         List<User> users = userRepository.findAll();
         log.info("랭킹 자정 스냅샷 시작 - 유저 {}명, 날짜 {}", users.size(), today);
 
-        for (User user : users) {
-            BigDecimal value = currentAssetValue(user.getId());
-            ensureSnapshot(user.getId(), RankingSnapshot.Period.DAILY, today, value);
-            if (today.getDayOfWeek() == DayOfWeek.MONDAY) {
-                ensureSnapshot(user.getId(), RankingSnapshot.Period.WEEKLY, today, value);
-            }
-            if (today.getDayOfMonth() == 1) {
-                ensureSnapshot(user.getId(), RankingSnapshot.Period.MONTHLY, today, value);
-            }
+        Map<Long, BigDecimal> values = currentAssetValues();
+        List<RankingSnapshot> toSave = new ArrayList<>();
+        addMissingSnapshots(users, RankingSnapshot.Period.DAILY, today, values, toSave);
+        if (today.getDayOfWeek() == DayOfWeek.MONDAY) {
+            addMissingSnapshots(users, RankingSnapshot.Period.WEEKLY, today, values, toSave);
         }
+        if (today.getDayOfMonth() == 1) {
+            addMissingSnapshots(users, RankingSnapshot.Period.MONTHLY, today, values, toSave);
+        }
+        rankingSnapshotRepository.saveAll(toSave);
     }
 
-    private void ensureSnapshot(Long userId, RankingSnapshot.Period period, LocalDate periodStart, BigDecimal value) {
-        if (rankingSnapshotRepository.findByUserIdAndPeriodAndPeriodStart(userId, period, periodStart).isPresent()) return;
-        rankingSnapshotRepository.save(new RankingSnapshot(userId, period, periodStart, value));
+    /** 이미 기준점이 있는 유저는 건너뛰고(조회 1번으로 확인), 없는 유저 것만 toSave에 담는다. */
+    private void addMissingSnapshots(List<User> users, RankingSnapshot.Period period, LocalDate periodStart,
+                                     Map<Long, BigDecimal> values, List<RankingSnapshot> toSave) {
+        Set<Long> existing = baselinesOf(period, periodStart).keySet();
+        for (User user : users) {
+            if (existing.contains(user.getId())) continue;
+            toSave.add(new RankingSnapshot(user.getId(), period, periodStart,
+                    values.getOrDefault(user.getId(), BigDecimal.ZERO)));
+        }
     }
 }
